@@ -57,7 +57,7 @@ export function App() {
       case 'hub':
         return { name: 'profiles' };
       case 'editProfile':
-        return { name: s.back };
+        return backTo(s.back);
       default:
         return { name: 'profiles' };
     }
@@ -120,7 +120,7 @@ export function App() {
       return (
         <ProfileEditor
           initial={existing}
-          onCancel={() => setScreen({ name: screen.back })}
+          onCancel={() => setScreen(backTo(screen.back))}
           onSave={(v) => {
             if (existing) {
               updateProfile(existing.id, (p) => ({ ...p, ...v }));
@@ -128,7 +128,7 @@ export function App() {
               setData((d) => ({ ...d, profiles: [...d.profiles, newProfile(v.name, v.avatar, v.grade)] }));
               requestPersistence();
             }
-            setScreen({ name: screen.back });
+            setScreen(backTo(screen.back));
           }}
         />
       );
@@ -204,6 +204,10 @@ export function App() {
       );
   }
   return null;
+}
+
+function backTo(back: 'profiles' | 'parent'): Screen {
+  return back === 'parent' ? { name: 'parent' } : { name: 'profiles' };
 }
 
 function Redirect({ to }: { to: () => void }) {
