@@ -20,6 +20,7 @@ Live site: **https://quehill.github.io/vermaya-games/**
   - iPhone/iPad: *Settings › Accessibility › Spoken Content › Voices*, then an "Enhanced" or "Premium" voice.
   - Android: *Text-to-speech* settings.
   - Windows/Edge: "Natural" online voices. Offline, the app falls back to an on-device voice.
+  - iPhone/iPad notes: iOS only allows speech after the first tap, so the app unlocks speech on the child's first tap. It also waits a moment after stopping speech before speaking again, because Safari drops speech that starts right after a stop. If a chosen voice stays silent, the app switches to the system voice. *Grown-ups › Voice › Test voice* reports whether speech actually started.
 - **Pictures:** emoji are drawn with [Microsoft Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) (MIT), so pictures look the same and stay clear on every device. `scripts/sync-emoji.mjs` copies only the pictures the app uses into `public/emoji/`. It runs automatically before `dev` and `build`.
 - **Coins:** the coin photos in `public/coins/` are public-domain US Mint images from Wikimedia Commons:
   - [US One Cent Obv](https://commons.wikimedia.org/wiki/File:US_One_Cent_Obv.png)

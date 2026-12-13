@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { canSpeak, getVoicePrefs, isApple, setVoicePrefs, speak, voicesReady, type VoicePrefs } from '../engine/speech';
+import { canSpeak, getVoicePrefs, isApple, setVoicePrefs, speak, testSpeech, voicesReady, type VoicePrefs } from '../engine/speech';
 import {
   backupFileName,
   exportBackup,
@@ -18,6 +18,7 @@ const SAMPLE = 'Hi! Which one rhymes with cat? Hat!';
 export function VoiceSettings() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [prefs, setPrefs] = useState<VoicePrefs>(getVoicePrefs);
+  const [check, setCheck] = useState('');
 
   useEffect(() => {
     voicesReady().then(setVoices);
@@ -56,13 +57,28 @@ export function VoiceSettings() {
         </select>
       </label>
       <div class="actions wrap">
-        <button class="btn" onClick={() => speak(SAMPLE)}>
+        <button
+          class="btn"
+          onClick={async () => {
+            setCheck('Listening…');
+            const ok = await testSpeech(SAMPLE);
+            setCheck(
+              ok
+                ? '✅ Speech is working.'
+                : isApple()
+                  ? '⚠️ No sound started. Check that the volume is up, then try again. If it is still quiet, pick “Best available” or another voice.'
+                  : '⚠️ No sound started. Check the volume and the text-to-speech settings on this device.',
+            );
+          }}
+        >
           ▶ Test voice
         </button>
       </div>
+      {check ? <p class="muted small">{check}</p> : null}
+      {!voices.length ? <p class="muted small">This device didn't list its voices, so the system voice is used.</p> : null}
       <p class="muted small">
         {isApple()
-          ? 'For a more natural voice on iPhone/iPad: Settings › Accessibility › Spoken Content › Voices › English, download a voice marked “Enhanced” or “Premium” (e.g. Ava or Zoe), then reopen this app and pick it here.'
+          ? 'For a more natural voice on iPhone/iPad: Settings › Accessibility › Spoken Content › Voices › English, download a voice marked “Enhanced” or “Premium” (e.g. Ava or Zoe), then reopen this app and pick it here. If there is no sound, turn the volume up and turn off Silent mode (side switch or Control Center).'
           : 'For a more natural voice on Android: Settings › System › Languages › Text-to-speech, choose Speech Services by Google and install the English (US) voice data, then reopen this app. On Windows, Edge offers “Natural” voices (they need internet; the app falls back to an on-device voice offline).'}
       </p>
     </div>

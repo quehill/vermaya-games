@@ -90,47 +90,161 @@ export function voicesReady(): Promise<SpeechSynthesisVoice[]> {
 }
 
 function chooseVoice(onlyLocal = false): SpeechSynthesisVoice | undefined {
-  const voices = englishVoices().filter((v) => !onlyLocal || v.localService);
+  const voices = englishVoices().filter((v) => (!onlyLocal || v.localService) && !badVoices.has(v.voiceURI));
   const { voiceURI } = getVoicePrefs();
   return (voiceURI && !onlyLocal && voices.find((v) => v.voiceURI === voiceURI)) || voices[0];
+}
+
+/** Utterances kept alive until they finish (Safari/Chrome can garbage-collect them mid-speech). */
+const live = new Set<SpeechSynthesisUtterance>();
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+let watchdog: ReturnType<typeof setTimeout> | undefined;
+let unlocked = false;
+/** Voices that turned out silent or broken on this device during this session. */
+const badVoices = new Set<string>();
+
+/**
+ * iOS only lets a page speak after speech was started inside a tap. Call this from a tap handler
+ * (it is also wired to the first touch anywhere by installSpeechUnlock). It also switches the
+ * audio session to "playback" so the ring/silent switch doesn't mute speech.
+ */
+export function unlockSpeech(): void {
+  if (unlocked || !canSpeak()) return;
+  unlocked = true;
+  try {
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession) nav.audioSession.type = 'playback';
+  } catch {
+    // Not supported.
+  }
+  try {
+    // A tiny silent clip moves older iOS versions to the playback audio category too.
+    const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');
+    a.setAttribute('playsinline', '');
+    a.play().catch(() => {});
+  } catch {
+    // Ignore.
+  }
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
+  window.speechSynthesis.speak(u);
+}
+
+/** Unlocks speech on the first tap anywhere, and un-sticks it when the app comes back from the background. */
+export function installSpeechUnlock(): void {
+  if (!canSpeak()) return;
+  const once = () => {
+    unlockSpeech();
+    document.removeEventListener('pointerdown', once, true);
+    document.removeEventListener('touchend', once, true);
+    document.removeEventListener('click', once, true);
+  };
+  document.addEventListener('pointerdown', once, true);
+  document.addEventListener('touchend', once, true);
+  document.addEventListener('click', once, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) window.speechSynthesis.cancel();
+    else window.speechSynthesis.resume();
+  });
+  // Some browsers only fill the voice list after this is called once.
+  window.speechSynthesis.getVoices();
 }
 
 /** Speaks each text in order. Pieces separated by PAUSE are spoken as separate utterances. */
 export function speak(...texts: (string | undefined)[]): void {
   if (!canSpeak()) return;
-  window.speechSynthesis.cancel();
+  const synth = window.speechSynthesis;
   const pieces = texts
     .filter((t): t is string => !!t)
     .flatMap((t) => t.split(PAUSE))
     .map((p) => p.trim())
     .filter(Boolean);
+  if (pendingTimer) clearTimeout(pendingTimer);
+  if (watchdog) clearTimeout(watchdog);
+  if (!pieces.length) {
+    synth.cancel();
+    return;
+  }
   const { rate, pitch } = getVoicePrefs();
-  let fellBack = false;
-  const say = (i: number, onlyLocal: boolean) => {
+  let retried = false;
+  const say = (i: number, mode: 'chosen' | 'local' | 'default') => {
+    synth.resume();
+    let started = false;
     for (let k = i; k < pieces.length; k++) {
       const u = new SpeechSynthesisUtterance(pieces[k]);
-      const v = chooseVoice(onlyLocal);
+      const v = mode === 'default' ? undefined : chooseVoice(mode === 'local');
       if (v) {
         u.voice = v;
         u.lang = v.lang;
       } else u.lang = 'en-US';
       u.rate = rate;
       u.pitch = pitch;
-      // Online voices (e.g. Edge "Natural", "Google US English") fail when offline: retry on an on-device voice.
-      u.onerror = (e) => {
-        if (fellBack || e.error === 'canceled' || e.error === 'interrupted' || v?.localService) return;
-        fellBack = true;
-        window.speechSynthesis.cancel();
-        say(k, true);
+      live.add(u);
+      u.onstart = () => {
+        started = true;
       };
-      window.speechSynthesis.speak(u);
+      u.onend = () => live.delete(u);
+      // Online voices (e.g. Edge "Natural") fail offline; some listed iOS voices aren't installed. Retry once.
+      u.onerror = (e) => {
+        live.delete(u);
+        if (retried || e.error === 'canceled' || e.error === 'interrupted') return;
+        retried = true;
+        if (v) badVoices.add(v.voiceURI);
+        synth.cancel();
+        say(k, v?.localService ? 'default' : 'local');
+      };
+      synth.speak(u);
+      if (k === i) {
+        const first = v;
+        watchdog = setTimeout(() => {
+          // Nothing started: the voice is silent on this device. Use the system default instead.
+          if (started || retried || synth.speaking) return;
+          retried = true;
+          // Before the first tap iOS blocks all speech; that says nothing about the voice.
+          if (first && unlocked) badVoices.add(first.voiceURI);
+          synth.cancel();
+          say(i, 'default');
+        }, 1500);
+      }
     }
   };
-  say(0, false);
+  if (synth.speaking || synth.pending) {
+    // Safari drops an utterance queued right after cancel(); give it a moment.
+    synth.cancel();
+    pendingTimer = setTimeout(() => say(0, 'chosen'), 120);
+  } else say(0, 'chosen');
 }
 
 export function stopSpeaking(): void {
+  if (pendingTimer) clearTimeout(pendingTimer);
+  if (watchdog) clearTimeout(watchdog);
   if (canSpeak()) window.speechSynthesis.cancel();
+}
+
+/** Says a sample and reports whether speech actually started (for the grown-ups voice check). */
+export function testSpeech(text: string): Promise<boolean> {
+  if (!canSpeak()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const synth = window.speechSynthesis;
+    unlockSpeech();
+    speak(text);
+    const t0 = Date.now();
+    const poll = setInterval(() => {
+      if (synth.speaking) {
+        clearInterval(poll);
+        finish(true);
+      } else if (Date.now() - t0 > 4000) {
+        clearInterval(poll);
+        finish(false);
+      }
+    }, 100);
+  });
 }
 
 /** True on Apple devices, where better voices can be downloaded in Settings. */
