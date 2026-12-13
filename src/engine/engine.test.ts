@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_MS, REVIEW_INTERVALS_MS, dueReviews, getProgress, isRecommended, recordAnswer, startLevel } from './adaptive';
 import { createRng } from './rng';
-import { MIX_ROUND_LENGTH, GAME_ROUND_LENGTH, planRound } from './session';
-import { addUsage, newProfile, overLimit, parseData, todayKey } from './storage';
-import type { Profile } from './types';
+import { MIX_ROUND_LENGTH, GAME_ROUND_LENGTH, makeQuestion, newHistory, planRound, remember } from './session';
+import { choiceQuestion } from './question';
+import { addUsage, mergeData, newProfile, overLimit, parseData, todayKey } from './storage';
+import { scoreVoice } from './speech';
+import type { Game, Profile } from './types';
 import { GAMES, GAMES_BY_ID } from '../games';
 
 const game = GAMES_BY_ID['math-facts'];
@@ -91,6 +93,66 @@ describe('rounds', () => {
   });
 });
 
+describe('question variety', () => {
+  // Two formats with three questions each.
+  const fake: Game = {
+    id: 'fake',
+    subject: 'math',
+    title: 'Fake',
+    icon: '?',
+    levels: [{ grade: 0, name: 'only' }],
+    generate: (_l, rng) => {
+      const f = rng.pick(['a', 'b']);
+      const n = rng.int(1, 3);
+      return choiceQuestion(rng, `fk:${f}:${n}`, { text: 'q' }, 'x', ['y'], { text: 'e' });
+    },
+  };
+  const slot = { gameId: 'fake' };
+
+  it('alternates formats within a round', () => {
+    const p = newProfile('A', '🦄', 0);
+    const h = newHistory();
+    const rng = createRng(5);
+    let last: string | undefined;
+    for (let i = 0; i < 6; i++) {
+      const q = makeQuestion(slot, p, fake, rng, h);
+      expect(q.format).not.toBe(last);
+      expect(h.keys.has(q.key)).toBe(false);
+      remember(h, 'fake', q);
+      last = q.format;
+    }
+  });
+
+  it('prefers questions not seen in earlier sessions', () => {
+    let p = newProfile('A', '🦄', 0);
+    for (const k of ['fk:a:1', 'fk:a:2', 'fk:a:3']) {
+      p = recordAnswer(p, fake, { ...fake.generate(0, createRng(1)), key: k }, true, 0, false);
+    }
+    expect(p.games.fake.seen).toHaveLength(3);
+    for (let seed = 1; seed <= 20; seed++) expect(makeQuestion(slot, p, fake, createRng(seed), newHistory()).format).toBe('fk:b');
+  });
+
+  it('reads aloud by default for K and 1st grade only', () => {
+    expect(newProfile('A', '🦄', 0).settings.readAloud).toBe(true);
+    expect(newProfile('A', '🦄', 2).settings.readAloud).toBe(false);
+    const old = { ...newProfile('A', '🦄', 1), settings: { phonicsAudio: true, dailyLimitMin: 0 } };
+    expect(parseData(JSON.stringify({ version: 1, profiles: [old] }))!.profiles[0].settings.readAloud).toBe(true);
+  });
+});
+
+describe('voice choice', () => {
+  const v = (name: string, lang = 'en-US', localService = true) => ({ name, lang, localService });
+  it('prefers natural female US English voices and avoids novelty voices', () => {
+    expect(scoreVoice(v('Samantha'))).toBeGreaterThan(scoreVoice(v('Daniel', 'en-GB')));
+    expect(scoreVoice(v('Microsoft Aria Online (Natural) - English (United States)', 'en-US', false))).toBeGreaterThan(
+      scoreVoice(v('Microsoft Zira - English (United States)')),
+    );
+    expect(scoreVoice(v('Ava (Premium)'))).toBeGreaterThan(scoreVoice(v('Samantha')));
+    expect(scoreVoice(v('Bubbles'))).toBeLessThan(0);
+    expect(scoreVoice(v('Amélie', 'fr-CA'))).toBeLessThan(0);
+  });
+});
+
 describe('storage', () => {
   it('round-trips and normalizes data', () => {
     const p = newProfile('Maya', '🦊', 2);
@@ -98,6 +160,16 @@ describe('storage', () => {
     expect(parsed.profiles).toEqual([p]);
     expect(parseData('not json')).toBeNull();
     expect(parseData(JSON.stringify({ version: 99, profiles: [] }))).toBeNull();
+  });
+
+  it('merges backups from another device without losing anyone', () => {
+    const a = { ...newProfile('Ana', '🦊', 1, 1000), id: 'a', stars: 5 };
+    const b = { ...newProfile('Ben', '🐻', 2, 1000), id: 'b', stars: 9 };
+    const here = { version: 1 as const, profiles: [a, { ...b, updatedAt: 5000, stars: 20 }] };
+    const there = { version: 1 as const, profiles: [{ ...a, updatedAt: 9000, stars: 50 }, { ...b, updatedAt: 2000 }, { ...newProfile('Cy', '🐸', 0), id: 'c' }] };
+    const r = mergeData(here, there);
+    expect(r.data.profiles.map((p) => [p.id, p.stars])).toEqual([['a', 50], ['b', 20], ['c', 0]]);
+    expect([r.updated, r.kept, r.added]).toEqual([['Ana'], ['Ben'], ['Cy']]);
   });
 
   it('tracks daily usage against the limit', () => {

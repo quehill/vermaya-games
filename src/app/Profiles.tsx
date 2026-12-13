@@ -1,8 +1,17 @@
 import { useState } from 'preact/hooks';
 import type { Grade, Profile } from '../engine/types';
+import { AvatarView } from '../rewards/Avatar';
+import { DEFAULT_LOOK, defaultHome } from '../rewards/home';
+import type { AvatarLook } from '../rewards/types';
+import { LookEditor } from '../rewards/Wardrobe';
 
-export const AVATARS = ['🦄', '🐯', '🐼', '🦊', '🐸', '🐵', '🦁', '🐰', '🐙', '🦖', '🐬', '🦋', '🐨', '🐧', '🚀', '🌈'];
 export const GRADE_NAMES = ['K', '1st', '2nd', '3rd'];
+
+export interface ProfileValues {
+  name: string;
+  grade: Grade;
+  look: AvatarLook;
+}
 
 export function ProfilePicker({
   profiles,
@@ -21,7 +30,9 @@ export function ProfilePicker({
       <div class="profile-grid">
         {profiles.map((p) => (
           <button class="profile-tile" onClick={() => onPick(p.id)}>
-            <span class="avatar">{p.avatar}</span>
+            <span class="rw-tile-av">
+              <AvatarView look={p.home.look} size={110} pose="idle" />
+            </span>
             <span class="pname">{p.name}</span>
           </button>
         ))}
@@ -39,18 +50,20 @@ export function ProfilePicker({
   );
 }
 
+/** New player (or edit): name, grade and how their avatar looks (from the free starter set plus anything they own). */
 export function ProfileEditor({
   initial,
   onSave,
   onCancel,
 }: {
   initial?: Profile;
-  onSave: (v: { name: string; avatar: string; grade: Grade }) => void;
+  onSave: (v: ProfileValues) => void;
   onCancel: () => void;
 }) {
+  const home = initial?.home ?? defaultHome();
   const [name, setName] = useState(initial?.name ?? '');
-  const [avatar, setAvatar] = useState(initial?.avatar ?? AVATARS[0]);
   const [grade, setGrade] = useState<Grade>(initial?.grade ?? 0);
+  const [look, setLook] = useState<AvatarLook>(initial?.home.look ?? { ...DEFAULT_LOOK });
   const valid = name.trim().length > 0;
   return (
     <div class="screen form">
@@ -59,16 +72,6 @@ export function ProfileEditor({
         <span>Name (a nickname is fine)</span>
         <input value={name} maxLength={20} onInput={(e) => setName((e.target as HTMLInputElement).value)} autoComplete="off" />
       </label>
-      <div class="field">
-        <span>Picture</span>
-        <div class="avatar-grid">
-          {AVATARS.map((a) => (
-            <button class={`avatar-pick ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-pressed={a === avatar}>
-              {a}
-            </button>
-          ))}
-        </div>
-      </div>
       <div class="field">
         <span>Grade</span>
         <div class="seg">
@@ -79,11 +82,21 @@ export function ProfileEditor({
           ))}
         </div>
       </div>
+      <div class="field">
+        <span>Make your avatar</span>
+        <LookEditor
+          home={home}
+          look={look}
+          onChange={setLook}
+          previewSize={150}
+          slots={['skin', 'hair', 'hairColor', 'eyes', 'mouth', 'top', 'bottom', 'shoes', ...(initial ? (['hat', 'glasses', 'neck', 'back'] as const) : [])]}
+        />
+      </div>
       <div class="actions">
         <button class="big-btn" onClick={onCancel}>
           Cancel
         </button>
-        <button class="big-btn primary" disabled={!valid} onClick={() => onSave({ name: name.trim(), avatar, grade })}>
+        <button class="big-btn primary" disabled={!valid} onClick={() => onSave({ name: name.trim(), grade, look })}>
           Save
         </button>
       </div>

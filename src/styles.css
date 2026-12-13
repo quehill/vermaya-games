@@ -57,6 +57,17 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* Bundled emoji pictures scale with the surrounding text, like the system emoji they replace. */
+img.emo,
+svg.emo {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
 .screen {
   max-width: 560px;
   margin: 0 auto;
@@ -710,6 +721,544 @@ button:focus-visible {
   border-radius: 12px;
 }
 
+/* Choices with pictures and speaker buttons */
+.choice-wrap {
+  position: relative;
+  display: flex;
+}
+
+.choice-wrap > .choice,
+.choice-wrap > .tile,
+.choice-wrap > .bin {
+  flex: 1;
+}
+
+.choices.n3 .choice-wrap:last-child {
+  grid-column: span 2;
+}
+
+.choices.pictures .choice {
+  min-height: 120px;
+  padding: 8px;
+}
+
+.say-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #eef2ff;
+  font-size: 1.1rem;
+}
+
+.icon-btn.sound.listen {
+  background: #fff0e8;
+  box-shadow: 0 0 0 4px #ffd3bf;
+}
+
+.icon-btn.small {
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 1.1rem;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+/* Sorting */
+.sort {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.bins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.bins.n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bins.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bin {
+  min-height: 130px;
+  border-radius: var(--radius);
+  border: 4px dashed #b9c6ff;
+  background: #f4f6ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+}
+
+.bin:disabled {
+  opacity: 1;
+}
+
+.bin-head .choice-label {
+  font-size: 2.2rem;
+}
+
+.bin-head .v-big-text {
+  font-size: 3rem;
+}
+
+.bin-items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  font-size: 1.8rem;
+  font-weight: 800;
+}
+
+.bin-item {
+  background: #fff;
+  border-radius: 10px;
+  padding: 0 6px;
+  min-width: 40px;
+}
+
+.tile.picked {
+  border-color: var(--primary);
+  background: #e8eeff;
+  transform: scale(1.08);
+}
+
+/* Build */
+.build {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.build-area {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.build-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.tile.unit .choice-label {
+  font-size: 1.6rem;
+}
+
+.blocks {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.flat {
+  width: 104px;
+  height: 104px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.18) 1px, transparent 1px) 0 0 / 10.4px 10.4px,
+    linear-gradient(rgba(0, 0, 0, 0.18) 1px, transparent 1px) 0 0 / 10.4px 10.4px,
+    #ffb84d;
+  border: 2px solid #b36b00;
+}
+
+.rod {
+  width: 14px;
+  height: 104px;
+  background: linear-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 1px) 0 0 / 10.4px 10.4px, #4f7cff;
+  border: 2px solid #2b4fc7;
+}
+
+.ones {
+  display: grid;
+  grid-template-columns: repeat(5, 16px);
+  gap: 3px;
+}
+
+.cube {
+  width: 16px;
+  height: 16px;
+  background: #21b07a;
+  border: 2px solid #12744f;
+}
+
+.bond {
+  width: 200px;
+}
+
+.clock {
+  width: 170px;
+  height: 170px;
+}
+
+.choice .clock {
+  width: 110px;
+  height: 110px;
+}
+
+.coins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+}
+
+.coin {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.coin-photo {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.coin-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--muted);
+  line-height: 1.1;
+}
+
+/* Coins keep their true sizes relative to each other; smaller where space is tight. */
+.tile.unit .coin,
+.build-area .coin,
+.feedback .coin {
+  zoom: 0.8;
+}
+
+.objects,
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px;
+  border: 3px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  max-width: 180px;
+}
+
+.obj {
+  font-size: 2.4rem;
+  line-height: 1.2;
+  position: relative;
+}
+
+button.obj {
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 14px;
+}
+
+.obj.counted {
+  background: #e5f8ef;
+}
+
+.obj-n {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--good);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  border-radius: 999px;
+  min-width: 22px;
+  padding: 0 4px;
+}
+
+.choice .groups .obj,
+.choice .objects .obj {
+  font-size: 1.4rem;
+}
+
+.tokens {
+  display: flex;
+  gap: 8px;
+}
+
+/* One-column choices for sentence answers and wide pictures */
+.choices.list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.choices.list .choice-wrap:last-child,
+.choices.list .choice:last-child {
+  grid-column: auto;
+}
+
+.choices.list .choice {
+  min-height: 64px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px 52px 10px 16px;
+}
+
+.choices.list.pictures .choice {
+  align-items: center;
+  padding: 8px 48px 8px 8px;
+}
+
+.choices.list .choice-label,
+.choices.list .choice.wordy .choice-label {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Choices that together make one row, e.g. the items of a pattern */
+.choices.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.choice-inline {
+  min-width: 44px;
+  min-height: 60px;
+  padding: 0 2px;
+  font-size: 1.9rem;
+  font-weight: 800;
+  border-radius: 14px;
+  background: var(--card);
+  border: 3px solid var(--line);
+  box-shadow: 0 4px 0 var(--line);
+}
+
+.choice-inline:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.choice-inline.right {
+  border-color: var(--good);
+  background: #e5f8ef;
+}
+
+.choice-inline:disabled:not(.right) {
+  opacity: 0.55;
+}
+
+/* Sequence tiles that hold words grow to fit and wrap onto new lines */
+.slot .choice-label {
+  font-size: 2.4rem;
+}
+
+.tile,
+.slot {
+  max-width: 100%;
+}
+
+.tile.wordy,
+.slot.wordy {
+  min-height: 60px;
+  padding: 6px 14px;
+}
+
+.tile.wordy .choice-label,
+.slot.wordy .choice-label {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+/* Two dice for 7–10 */
+.dice-pair {
+  display: flex;
+  gap: 10px;
+}
+
+.dice-pair .dice {
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 6px;
+  padding: 10px;
+}
+
+.dice-pair .dot {
+  width: 24px;
+  height: 24px;
+}
+
+.choice .dice {
+  grid-template-columns: repeat(3, 20px);
+  grid-template-rows: repeat(3, 20px);
+  gap: 4px;
+  padding: 6px;
+}
+
+.choice .dice .dot {
+  width: 16px;
+  height: 16px;
+}
+
+.choice .dice-pair {
+  gap: 4px;
+}
+
+.numberline.compact {
+  max-width: 100%;
+}
+
+/* A single coin in a picture choice is shown a little larger. */
+.choice .coin {
+  zoom: 1.3;
+}
+
+/* Scenes for position words */
+.scene {
+  position: relative;
+  width: 300px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  container-type: inline-size;
+  background: #eaf6ff;
+  border: 3px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.choice .scene {
+  width: 100%;
+  max-width: 190px;
+}
+
+.scene-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20%;
+  background: #cdeac0;
+  border-top: 3px solid #9fd18b;
+}
+
+.scene-item {
+  position: absolute;
+  display: block;
+  line-height: 1;
+  font-size: 2.4rem;
+}
+
+/* Swap a letter (word chains) */
+.swap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.swap-word {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.swap-slot {
+  min-width: 64px;
+  min-height: 80px;
+  font-size: 2.6rem;
+  font-weight: 800;
+  border-radius: 14px;
+  background: var(--card);
+  border: 4px solid var(--line);
+  box-shadow: 0 5px 0 var(--line);
+}
+
+.swap-slot.changed {
+  background: #fff0e8;
+  border-color: var(--warn);
+}
+
+.swap-slot.picked {
+  border-color: var(--primary);
+  background: #e8eeff;
+  transform: scale(1.06);
+}
+
+.swap-slot.right {
+  border-color: var(--good);
+  background: #e5f8ef;
+}
+
+.swap-hint {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.swap-bank .tile {
+  min-width: 64px;
+}
+
+.token {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ff8a5b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+}
+
+.story {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+  text-align: center;
+  max-width: 460px;
+}
+
+.story p {
+  margin: 4px 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.story-emoji {
+  font-size: 3rem;
+}
+
 /* Feedback */
 .feedback {
   position: fixed;
@@ -858,6 +1407,21 @@ button:focus-visible {
   border-radius: 8px;
   background: #f3efe6;
   font-weight: 800;
+}
+
+.status-list {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+}
+
+.parent h2 {
+  margin: 0;
+  font-size: 1.2rem;
 }
 
 .about h2 {

@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { dueReviews, getProgress, setLevel } from '../engine/adaptive';
 import { canSpeak } from '../engine/speech';
-import { downloadBackup, minutesToday, parseData } from '../engine/storage';
+import { backupFileName, exportBackup, minutesToday } from '../engine/storage';
+import { BackupSettings, VoiceSettings } from './DeviceSettings';
 import type { Grade, Profile, SaveData } from '../engine/types';
 import { GAMES, SUBJECTS } from '../games';
 import { GRADE_NAMES } from './Profiles';
+import { AvatarHead } from '../rewards/Avatar';
 
 export function ParentGate({ onPass, onCancel }: { onPass: () => void; onCancel: () => void }) {
   const [a, b] = useMemo(() => [6 + Math.floor(Math.random() * 4), 6 + Math.floor(Math.random() * 4)], []);
@@ -64,21 +66,7 @@ export function ParentArea({
   onReplaceData: (d: SaveData) => void;
   onClose: () => void;
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState('');
   const now = Date.now();
-
-  async function importFile(file: File) {
-    const parsed = parseData(await file.text());
-    if (!parsed) {
-      setMessage('That file is not a Vermaya Games backup.');
-      return;
-    }
-    if (confirm(`Replace all players on this device with ${parsed.profiles.length} player(s) from the backup?`)) {
-      onReplaceData(parsed);
-      setMessage('Backup restored.');
-    }
-  }
 
   return (
     <div class="screen parent">
@@ -93,7 +81,7 @@ export function ParentArea({
       {data.profiles.map((p) => (
         <section class="card">
           <div class="card-head">
-            <span class="avatar sm">{p.avatar}</span>
+            <AvatarHead look={p.home.look} size={40} />
             <strong>{p.name}</strong>
             <span class="muted">
               {GRADE_NAMES[p.grade]} grade · ⭐ {p.stars} · {minutesToday(p, now)} min today
@@ -131,6 +119,20 @@ export function ParentArea({
             <label class="check">
               <input
                 type="checkbox"
+                checked={p.settings.readAloud}
+                disabled={!canSpeak()}
+                onChange={(e) =>
+                  onUpdateProfile(p.id, (x) => ({
+                    ...x,
+                    settings: { ...x.settings, readAloud: (e.target as HTMLInputElement).checked },
+                  }))
+                }
+              />
+              🗣️ Read questions aloud (for children still learning to read)
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
                 checked={p.settings.phonicsAudio}
                 disabled={!canSpeak()}
                 onChange={(e) =>
@@ -140,7 +142,7 @@ export function ParentArea({
                   }))
                 }
               />
-              🔊 Sound button in reading & spelling games
+              🔊 Say the target word in reading & spelling games (a hint)
               {!canSpeak() ? <small> (not supported on this device)</small> : null}
             </label>
           </div>
@@ -215,6 +217,9 @@ export function ParentArea({
             >
               ↺ Reset progress
             </button>
+            <button class="btn" onClick={() => exportBackup({ version: 1, profiles: [p] }, backupFileName(Date.now(), p.name))}>
+              ⬇ Back up {p.name}
+            </button>
             <button class="btn danger" onClick={() => confirm(`Delete ${p.name}? This cannot be undone.`) && onDeleteProfile(p.id)}>
               🗑 Delete
             </button>
@@ -227,35 +232,32 @@ export function ParentArea({
           <button class="btn" onClick={onAddProfile}>
             ➕ Add player
           </button>
-          <button class="btn" onClick={() => downloadBackup(data)}>
-            ⬇ Export backup
-          </button>
-          <button class="btn" onClick={() => fileRef.current?.click()}>
-            ⬆ Import backup
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              const f = (e.target as HTMLInputElement).files?.[0];
-              if (f) importFile(f);
-              (e.target as HTMLInputElement).value = '';
-            }}
-          />
         </div>
-        {message ? <p class="muted">{message}</p> : null}
-        <p class="muted small">
-          Progress is saved only on this device. Nothing is sent anywhere. Install to the home screen and export a backup
-          now and then, because browsers can clear website data.
-        </p>
+      </section>
+
+      <section class="card">
+        <h2>💾 Saving & backups</h2>
+        <BackupSettings data={data} onReplaceData={onReplaceData} />
+        <p class="muted small">Progress stays on this device. Nothing is sent anywhere unless you share a backup file yourself.</p>
+      </section>
+
+      <section class="card">
+        <h2>🗣️ Voice on this device</h2>
+        <VoiceSettings />
       </section>
 
       <section class="card about">
         <h2>How it works</h2>
         <ul>
           <li>Every question asks your child to recall or work something out, not just watch (retrieval practice).</li>
+          <li>
+            Each skill is practiced several ways (count it, compare it, build it, hear it), so children learn the idea rather than
+            one question type. New rounds favour questions your child has not seen lately.
+          </li>
+          <li>
+            Listening games build sound awareness (rhymes, syllables, first and last sounds), which matters a lot for learning to
+            read. Turn on "Read questions aloud" for children who are not reading yet.
+          </li>
           <li>Missed items come back after 10 min, then 1, 3, 7 and 16 days (spaced practice).</li>
           <li>Daily Mix mixes skills together, which helps long-term learning (interleaving).</li>
           <li>Levels go up after 5 of 6 right and down after 2 or more of 4 wrong, keeping success around 80%.</li>

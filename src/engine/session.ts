@@ -50,10 +50,42 @@ export function planRound(profile: Profile, games: Game[], mode: RoundMode, rng:
   return fresh;
 }
 
-export function makeQuestion(slot: Slot, profile: Profile, game: Game, rng: Rng, usedKeys: Set<string>): Question {
+export function makeQuestion(slot: Slot, profile: Profile, game: Game, rng: Rng, history: RoundHistory): Question {
   if (slot.review) return reshuffle(slot.review.question, rng);
   const level = getProgress(profile, game).level;
-  let q = game.generate(level, rng);
-  for (let i = 0; i < 8 && usedKeys.has(q.key); i++) q = game.generate(level, rng);
-  return q;
+  const seen = new Set(profile.games[game.id]?.seen ?? []);
+  const recent = history.formats[game.id] ?? [];
+  const last = recent[recent.length - 1];
+  // Best: new this round, not seen lately, and a format this game hasn't used in its last few questions.
+  // Fall back step by step so small pools still work.
+  let best: { q: Question; score: number } | undefined;
+  for (let i = 0; i < 24; i++) {
+    const q = game.generate(level, rng);
+    const score =
+      (history.noAudio && q.prompt.listen ? 16 : 0) +
+      (history.keys.has(q.key) ? 8 : 0) +
+      (seen.has(q.key) ? 4 : 0) +
+      (q.format === last ? 2 : 0) +
+      (recent.slice(-3).includes(q.format) ? 1 : 0);
+    if (!best || score < best.score) best = { q, score };
+    if (score === 0) break;
+  }
+  return best!.q;
+}
+
+export interface RoundHistory {
+  keys: Set<string>;
+  /** Formats used so far this round, per game, oldest first. */
+  formats: Record<string, (string | undefined)[]>;
+  /** Device can't speak: avoid questions that depend on hearing something. */
+  noAudio?: boolean;
+}
+
+export function newHistory(noAudio = false): RoundHistory {
+  return { keys: new Set(), formats: {}, noAudio };
+}
+
+export function remember(history: RoundHistory, gameId: string, q: Question): void {
+  history.keys.add(q.key);
+  history.formats[gameId] = [...(history.formats[gameId] ?? []), q.format];
 }

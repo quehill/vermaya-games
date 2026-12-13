@@ -1,14 +1,30 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { recordAnswer } from '../engine/adaptive';
+import { getProgress, recordAnswer } from '../engine/adaptive';
 import type { RoundMode } from '../engine/session';
-import { addUsage, loadData, newProfile, overLimit, requestPersistence, saveData } from '../engine/storage';
+import {
+  addUsage,
+  clearMirror,
+  loadData,
+  newProfile,
+  overLimit,
+  recoverData,
+  requestPersistence,
+  saveData,
+  todayKey,
+} from '../engine/storage';
 import type { Profile, Question, SaveData, SubjectId } from '../engine/types';
 import { GAMES_BY_ID } from '../games';
+import { roundAward, type Award } from '../rewards/economy';
+import { normalizeHome } from '../rewards/home';
+import { HomeScreen, type HomeTab } from '../rewards/HomeScreen';
 import { Hub, SubjectScreen } from './Hub';
 import { ParentArea, ParentGate } from './Parent';
 import { Play, type RoundResult } from './Play';
 import { ProfileEditor, ProfilePicker } from './Profiles';
 import { Break, Summary } from './Summary';
+
+/** Legacy emoji picture kept on the profile (the grown-ups area still shows it). */
+const LEGACY_AVATARS = ['🦄', '🐯', '🐼', '🦊', '🐸', '🐵', '🦁', '🐰'];
 
 type Screen =
   | { name: 'profiles' }
@@ -16,7 +32,8 @@ type Screen =
   | { name: 'hub' }
   | { name: 'subject'; subject: SubjectId }
   | { name: 'play'; mode: RoundMode; round: number }
-  | { name: 'summary'; result: RoundResult }
+  | { name: 'summary'; result: RoundResult; award: Award }
+  | { name: 'house'; tab: HomeTab }
   | { name: 'break' }
   | { name: 'gate' }
   | { name: 'parent' };
@@ -29,6 +46,11 @@ export function App() {
   screenRef.current = screen;
 
   useEffect(() => saveData(data), [data]);
+
+  // If localStorage was cleared or is behind, restore the IndexedDB copy.
+  useEffect(() => {
+    recoverData(data).then((d) => d && setData(d));
+  }, []);
 
   // Make the phone/browser back button go "up" a screen instead of leaving the app.
   useEffect(() => {
@@ -50,6 +72,7 @@ export function App() {
       case 'subject':
       case 'play':
       case 'summary':
+      case 'house':
       case 'break':
         return { name: 'hub' };
       case 'parent':
@@ -64,28 +87,59 @@ export function App() {
   }
 
   function updateProfile(id: string, fn: (p: Profile) => Profile) {
-    setData((d) => ({ ...d, profiles: d.profiles.map((p) => (p.id === id ? fn(structuredClone(p)) : p)) }));
+    setData((d) => ({
+      ...d,
+      profiles: d.profiles.map((p) => (p.id === id ? { ...fn(structuredClone(p)), updatedAt: Date.now() } : p)),
+    }));
   }
+
+  /** Bonuses found while answering in the current round (sets, so a repeated update can't double count). */
+  const roundBonus = useRef({ levelUps: new Set<string>(), newGames: new Set<string>() });
 
   function startRound(mode: RoundMode) {
     if (profile && overLimit(profile)) {
       setScreen({ name: 'break' });
       return;
     }
+    roundBonus.current = { levelUps: new Set(), newGames: new Set() };
     setScreen({ name: 'play', mode, round: Date.now() });
   }
 
   function onRecord(gameId: string, q: Question, correct: boolean, fromReview: boolean) {
     if (!activeId) return;
-    updateProfile(activeId, (p) => recordAnswer(p, GAMES_BY_ID[gameId], q, correct, Date.now(), fromReview));
+    const game = GAMES_BY_ID[gameId];
+    updateProfile(activeId, (p) => {
+      const before = getProgress(p, game);
+      const out = recordAnswer(p, game, q, correct, Date.now(), fromReview);
+      const after = out.games[gameId];
+      if (!before.answered) roundBonus.current.newGames.add(gameId);
+      // Level-ups count only from regular questions (reviews never move the level).
+      if (!fromReview && after && after.level > before.level) roundBonus.current.levelUps.add(`${gameId}:${after.answered}`);
+      return out;
+    });
   }
 
-  function onFinish(result: RoundResult) {
-    if (activeId) {
-      const earned = result.outcomes.filter((o) => o !== 'shown').length;
+  /** Banks a round's stars (also when the child stops early) and returns what was earned. */
+  function bankRound(result: RoundResult, finished: boolean) {
+    const day = todayKey();
+    const award = roundAward({
+      correct: result.outcomes.filter((o) => o !== 'shown').length,
+      answered: result.outcomes.length,
+      levelUps: roundBonus.current.levelUps.size,
+      newGames: roundBonus.current.newGames.size,
+      firstRoundToday: !!profile && profile.home.lastRoundDay !== day,
+      finished,
+    });
+    roundBonus.current = { levelUps: new Set(), newGames: new Set() };
+    if (activeId && result.outcomes.length) {
       updateProfile(activeId, (p) => ({
         ...p,
-        stars: p.stars + earned,
+        stars: p.stars + award.total,
+        home: {
+          ...p.home,
+          lastRoundDay: day,
+          earned: p.home.earned + award.total,
+        },
         sessions: [
           ...p.sessions,
           {
@@ -97,7 +151,11 @@ export function App() {
         ].slice(-50),
       }));
     }
-    setScreen({ name: 'summary', result });
+    return award;
+  }
+
+  function onFinish(result: RoundResult) {
+    setScreen({ name: 'summary', result, award: bankRound(result, true) });
   }
 
   switch (screen.name) {
@@ -123,9 +181,13 @@ export function App() {
           onCancel={() => setScreen(backTo(screen.back))}
           onSave={(v) => {
             if (existing) {
-              updateProfile(existing.id, (p) => ({ ...p, ...v }));
+              updateProfile(existing.id, (p) => ({ ...p, name: v.name, grade: v.grade, home: normalizeHome({ ...p.home, look: v.look }) }));
             } else {
-              setData((d) => ({ ...d, profiles: [...d.profiles, newProfile(v.name, v.avatar, v.grade)] }));
+              setData((d) => {
+                const p = newProfile(v.name, LEGACY_AVATARS[d.profiles.length % LEGACY_AVATARS.length], v.grade);
+                p.home = normalizeHome({ ...p.home, look: v.look });
+                return { ...d, profiles: [...d.profiles, p] };
+              });
               requestPersistence();
             }
             setScreen(backTo(screen.back));
@@ -142,7 +204,13 @@ export function App() {
         <ParentArea
           data={data}
           onUpdateProfile={updateProfile}
-          onDeleteProfile={(id) => setData((d) => ({ ...d, profiles: d.profiles.filter((p) => p.id !== id) }))}
+          onDeleteProfile={(id) =>
+            setData((d) => {
+              const profiles = d.profiles.filter((p) => p.id !== id);
+              if (!profiles.length) clearMirror();
+              return { ...d, profiles };
+            })
+          }
           onEditProfile={(id) => setScreen({ name: 'editProfile', id, back: 'parent' })}
           onAddProfile={() => setScreen({ name: 'editProfile', back: 'parent' })}
           onReplaceData={(d) => {
@@ -164,6 +232,22 @@ export function App() {
           onMix={() => startRound({ type: 'mix' })}
           onSubject={(subject) => setScreen({ name: 'subject', subject })}
           onSwitch={() => setScreen({ name: 'profiles' })}
+          onHouse={() => setScreen({ name: 'house', tab: 'house' })}
+        />
+      );
+    case 'house':
+      return (
+        <HomeScreen
+          profile={profile}
+          tab={screen.tab}
+          onTab={(tab) => setScreen({ name: 'house', tab })}
+          onUpdate={(fn) =>
+            updateProfile(profile.id, (p) => {
+              const r = fn({ home: p.home, stars: p.stars });
+              return r ? { ...p, home: r.home, stars: r.stars } : p;
+            })
+          }
+          onBack={() => setScreen({ name: 'hub' })}
         />
       );
     case 'subject':
@@ -184,16 +268,22 @@ export function App() {
           onRecord={onRecord}
           onUsage={(s) => updateProfile(profile.id, (p) => addUsage(p, s))}
           onFinish={onFinish}
-          onExit={() => setScreen({ name: 'hub' })}
+          onExit={(result) => {
+            bankRound(result, false);
+            setScreen({ name: 'hub' });
+          }}
         />
       );
     case 'summary':
       return (
         <Summary
           result={screen.result}
+          award={screen.award}
+          profile={profile}
           limitReached={overLimit(profile)}
           onAgain={() => startRound(screen.result.mode)}
           onHome={() => setScreen({ name: 'hub' })}
+          onHouse={() => setScreen({ name: 'house', tab: 'shop' })}
         />
       );
     case 'break':

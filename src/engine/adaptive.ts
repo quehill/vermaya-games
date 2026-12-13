@@ -4,6 +4,8 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Leitner box intervals: box 0 = later this/next session, then days. */
 export const REVIEW_INTERVALS_MS = [10 * 60 * 1000, 1 * DAY_MS, 3 * DAY_MS, 7 * DAY_MS, 16 * DAY_MS];
 export const MAX_REVIEWS = 80;
+/** How many recent question keys per game to remember across sessions. */
+export const SEEN_LIMIT = 40;
 
 /** Level-up when at least 5 of the last 6 first tries are correct (~85% rule). */
 const UP_WINDOW = 6;
@@ -73,6 +75,7 @@ export function recordAnswer(
     answered: prev.answered + 1,
     correct: prev.correct + (correct ? 1 : 0),
     lastPlayed: now,
+    seen: [...(prev.seen ?? []).filter((k) => k !== question.key), question.key].slice(-SEEN_LIMIT),
   };
   // Review answers don't move the level: they may come from an older, easier level.
   if (!fromReview) p = nextLevel(p, game.levels.length - 1);
